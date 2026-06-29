@@ -1,9 +1,9 @@
 name: Build & Release (provenance attestée)
 
-# Construit Mosaic Pack Builder (onedir) sur un runner Windows GitHub PROPRE, depuis
-# la source privée (projet-mosaic), zippe le dossier, attache une ATTESTATION DE
-# PROVENANCE publiquement vérifiable, puis publie la release.
-#   gh attestation verify MosaicPackBuilder.zip --repo Polomize/mosaic-pack-builder
+# Construit Mosaic Pack Builder (ONEFILE) sur un runner Windows GitHub PROPRE, depuis
+# la source privée (projet-mosaic), attache une ATTESTATION DE PROVENANCE publiquement
+# vérifiable, puis publie la release (un unique .exe).
+#   gh attestation verify MosaicPackBuilder.exe --repo Polomize/mosaic-pack-builder
 #
 # Prérequis : secret SOURCE_REPO_TOKEN = fine-grained PAT avec Contents:Read sur
 # Polomize/projet-mosaic.
@@ -32,36 +32,32 @@ jobs:
           ref: main
           token: ${{ secrets.SOURCE_REPO_TOKEN }}
 
-      - name: Python 3.12
+      - name: Python 3.14
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.14"
 
       - name: Dépendances
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
-      - name: Build onedir
+      - name: Build onefile
         run: pyinstaller MosaicPackBuilder.spec --noconfirm --clean
 
-      - name: Zipper le dossier onedir
-        shell: pwsh
-        run: Compress-Archive -Path dist/MosaicPackBuilder -DestinationPath dist/MosaicPackBuilder.zip -Force
-
-      - name: Empreinte SHA-256 (zip)
+      - name: Empreinte SHA-256 (exe)
         id: hash
         shell: pwsh
         run: |
-          $h = (Get-FileHash dist/MosaicPackBuilder.zip -Algorithm SHA256).Hash
+          $h = (Get-FileHash dist/MosaicPackBuilder.exe -Algorithm SHA256).Hash
           "sha=$h" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "$h  MosaicPackBuilder.zip" | Out-File dist/MosaicPackBuilder.zip.sha256.txt -Encoding ascii
+          "$h  MosaicPackBuilder.exe" | Out-File dist/MosaicPackBuilder.exe.sha256.txt -Encoding ascii
           Write-Output "SHA-256 = $h"
 
       - name: Attestation de provenance
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/MosaicPackBuilder.zip
+          subject-path: dist/MosaicPackBuilder.exe
 
       - name: Publier la release
         shell: bash
@@ -69,19 +65,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${{ inputs.version }}" \
-            "dist/MosaicPackBuilder.zip" \
-            "dist/MosaicPackBuilder.zip.sha256.txt" \
+            "dist/MosaicPackBuilder.exe" \
+            "dist/MosaicPackBuilder.exe.sha256.txt" \
             --repo "${{ github.repository }}" \
             --title "Mosaic Pack Builder ${{ inputs.version }}" \
             --notes "Build automatique via GitHub Actions, **provenance attestée**.
 
-          **Installation** : télécharger le \`.zip\`, le décompresser, puis lancer \`MosaicPackBuilder/MosaicPackBuilder.exe\`.
+          **Installation** : télécharger \`MosaicPackBuilder.exe\` et le lancer directement (aucune décompression).
 
           Vérifier la provenance :
           \`\`\`
-          gh attestation verify MosaicPackBuilder.zip --repo ${{ github.repository }}
+          gh attestation verify MosaicPackBuilder.exe --repo ${{ github.repository }}
           \`\`\`
 
-          **SHA-256** du zip (\`Get-FileHash MosaicPackBuilder.zip\`) : \`${{ steps.hash.outputs.sha }}\`
+          **SHA-256** de l'exe (\`Get-FileHash MosaicPackBuilder.exe\`) : \`${{ steps.hash.outputs.sha }}\`
 
           ⚠️ Non signé → SmartScreen « Éditeur inconnu » : *Informations complémentaires → Exécuter quand même*."
